@@ -1,0 +1,3 @@
+import "./globals.css";
+export const metadata={title:"Perpetual Computer Institute | Student Portal",description:"Student registration, payments and academic results portal."};
+export default function RootLayout({children}:{children:React.ReactNode}){return <html lang="en"><body><header className="top"><div className="brand"><div className="seal">PCI</div><div><strong>PERPETUAL COMPUTER INSTITUTE</strong><small>Mpape, Abuja · For learning and services</small></div></div><span>Student Portal</span></header>{children}<footer>© {new Date().getFullYear()} Perpetual Computer Institute · 08154901602 · akorskyprince@gmail.com</footer></body></html>}

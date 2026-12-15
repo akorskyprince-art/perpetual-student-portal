@@ -1,0 +1,3 @@
+"use client";
+import {useEffect,useState} from "react";
+export default function Callback(){const [msg,setMsg]=useState("Verifying payment securely…");useEffect(()=>{const ref=new URLSearchParams(window.location.search).get("reference");if(!ref){setMsg("No payment reference was provided.");return}fetch(`/api/payments/verify?reference=${encodeURIComponent(ref)}`).then(r=>r.json()).then(d=>setMsg(d.message||"Unable to verify payment.")).catch(()=>setMsg("Verification failed. Contact the institute."))},[]);return <main className="wrap"><section className="card"><h2>Payment confirmation</h2><p>{msg}</p><a className="btn" href="/">Return to portal</a></section></main>}
