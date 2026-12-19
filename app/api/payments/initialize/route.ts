@@ -55,53 +55,7 @@ export async function POST(req: NextRequest) {
 .single();
 
     if (programError || !program) {
-      return NextResponse.json(
-        { error: "Selected training programme was not found." },
-        { status: 404 }
-      );
-    }
-
-    const amount = kind === "tuition"
-  ? program.tuition_fee
-  : program.certificate_fee;
-
-if (!amount || Number(amount) <= 0) {
-  return NextResponse.json(
-    { error: "Invalid payment amount." },
-    { status: 400 }
-  );
-}
-
-const { data: existingEnrollment, error: enrollmentError } = await db
-  .from("enrollments")
-  .select("id")
-  .eq("student_id", user.id)
-  .eq("program_id", program.id)
-  .eq("status", "pending")
-  .maybeSingle();
-
-if (enrollmentError) {
-  throw new Error(enrollmentError.message);
-}
-
-let enrollmentId = existingEnrollment?.id;
-
-if (!enrollmentId) {
-  const startDate = new Date();
-  const completionDate = new Date(startDate);
-  completionDate.setMonth(
-    completionDate.getMonth() + Number(program.duration_months)
-  );
-
-  const { data: enrollment, error } = await db
-    .from("enrollments")
-    .insert({
-      student_id: user.id,
-      program_id: program.id,
-      start_date: startDate.toISOString().slice(0, 10),
-      completion_date: completionDate.toISOString().slice(0, 10),
-      status: "pending"
-    })
+         })
     .select("id")
     .single();
 
@@ -134,6 +88,25 @@ if (saveError) {
     return NextResponse.json({
       authorization_url: result.data.authorization_url
     });
+const result = await response.json();
+
+if (!response.ok || !result.status) {
+  await db.from("payments")
+    .update({ status: "failed" })
+    .eq("reference", reference);
+
+  return NextResponse.json(
+    { error: result.message || "Paystack could not initialize payment." },
+    { status: 502 }
+  );
+}
+  } catch (error: any) {
+    return NextResponse.json(
+      { error: error.message || "An unexpected payment error occurred." },
+      { status: 500 }
+    );
+  }
+}
 const result = await response.json();
 
 if (!response.ok || !result.status) {
