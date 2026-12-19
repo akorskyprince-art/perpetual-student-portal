@@ -134,7 +134,18 @@ if (saveError) {
     return NextResponse.json({
       authorization_url: result.data.authorization_url
     });
+const result = await response.json();
 
+if (!response.ok || !result.status) {
+  await db.from("payments")
+    .update({ status: "failed" })
+    .eq("reference", reference);
+
+  return NextResponse.json(
+    { error: result.message || "Paystack could not initialize payment." },
+    { status: 502 }
+  );
+}
   } catch (error: any) {
     return NextResponse.json(
       { error: error.message || "An unexpected payment error occurred." },
