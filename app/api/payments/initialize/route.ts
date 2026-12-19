@@ -50,7 +50,7 @@ export async function POST(req: NextRequest) {
 
     const { data: program, error: programError } = await db
       .from("programs")
-      .select("id, tuition_fee, certificate_fee")
+      .select("id, tuition_fee, certificate_fee, duration_months")
 .eq("id", programId)
 .single();
 
@@ -62,62 +62,75 @@ export async function POST(req: NextRequest) {
     }
 
     const amount = kind === "tuition"
-      ? program.tuition_fee
-      : program.certificate_fee;
+  ? program.tuition_fee
+  : program.certificate_fee;
 
-    const reference = randomUUID();
+if (!amount || Number(amount) <= 0) {
+  return NextResponse.json(
+    { error: "Invalid payment amount." },
+    { status: 400 }
+  );
+}
 
-    const { error: saveError } = await db
-      .from("payments")
-      .insert({
-        student_id: user.id,
-        program_id: program.id,
-        payment_type: kind,
-        amount,
-        reference,
-        status: "pending"
-      });
+const { data: existingEnrollment, error: enrollmentError } = await db
+  .from("enrollments")
+  .select("id")
+  .eq("student_id", user.id)
+  .eq("program_id", program.id)
+  .eq("status", "pending")
+  .maybeSingle();
 
-    if (saveError) {
-      return NextResponse.json(
-        { error: "Could not create payment record: " + saveError.message },
-        { status: 500 }
-      );
-    }
+if (enrollmentError) {
+  throw new Error(enrollmentError.message);
+}
 
-    const siteUrl =
-      process.env.NEXT_PUBLIC_SITE_URL || req.nextUrl.origin;
+let enrollmentId = existingEnrollment?.id;
 
-    const response = await fetch(
-      "https://api.paystack.co/transaction/initialize",
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${secret}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          email: user.email,
-          amount: amount * 100,
-          reference,
-          callback_url: `${siteUrl}/api/payments/verify`
-        })
-      }
-    );
+if (!enrollmentId) {
+  const startDate = new Date();
+  const completionDate = new Date(startDate);
+  completionDate.setMonth(
+    completionDate.getMonth() + Number(program.duration_months)
+  );
 
-    const result = await response.json();
+  const { data: enrollment, error } = await db
+    .from("enrollments")
+    .insert({
+      student_id: user.id,
+      program_id: program.id,
+      start_date: startDate.toISOString().slice(0, 10),
+      completion_date: completionDate.toISOString().slice(0, 10),
+      status: "pending"
+    })
+    .select("id")
+    .single();
 
-    if (!response.ok || !result.status) {
-      await db.from("payments")
-        .update({ status: "failed" })
-        .eq("reference", reference);
+  if (error || !enrollment) {
+    throw new Error(error?.message || "Could not create enrollment.");
+  }
 
-      return NextResponse.json(
-        { error: result.message || "Paystack could not initialize payment." },
-        { status: 502 }
-      );
-    }
+  enrollmentId = enrollment.id;
+}
 
+const reference = randomUUID();
+
+const { error: saveError } = await db
+  .from("payments")
+  .insert({
+    student_id: user.id,
+    enrollment_id: enrollmentId,
+    payment_type: kind,
+    amount,
+    reference,
+    status: "pending"
+  });
+
+if (saveError) {
+  return NextResponse.json(
+    { error: "Could not create payment record: " + saveError.message },
+    { status: 500 }
+  );
+}
     return NextResponse.json({
       authorization_url: result.data.authorization_url
     });
