@@ -65,7 +65,50 @@ async function load(u:any){
 
  useEffect(()=>{supabase.auth.getSession().then(({data})=>{if(data.session)load(data.session.user)});const {data:{subscription}}=supabase.auth.onAuthStateChange((_e,s)=>{if(s)load(s.user);else{setUser(null);setProfile(null)}});return()=>subscription.unsubscribe()},[]);
  async function submit(e:React.FormEvent){e.preventDefault();setBusy(true);setMsg("");if(mode==="register"){const {data,error}=await supabase.auth.signUp({email,password,options:{data:{full_name:name,phone}}});setMsg(error?.message||(data.session?"Account created.":"Account created. Check your email to confirm, then log in."))}else{const {error}=await supabase.auth.signInWithPassword({email,password});setMsg(error?.message||"Login successful.")}setBusy(false)}
- async function pay(kind:string){if(!programId){setMsg("Select a training duration first.");return}setBusy(true);const {data:{session}}=await supabase.auth.getSession();const r=await fetch("/api/payments/initialize",{method:"POST",headers:{"Content-Type":"application/json","Authorization":`Bearer ${session?.access_token}`},body:JSON.stringify({programId,kind})});const d=await r.json();setBusy(false);if(!r.ok){setMsg(d.error||"Payment could not start.");return}location.href=d.authorization_url}
+ 
+async function pay(kind:string){
+  if(!programId){
+    setMsg("Select a training duration first.");
+    return;
+  }
+
+  setBusy(true);
+  setMsg("");
+
+  try {
+    const {data:{session}} = await supabase.auth.getSession();
+
+    if(!session?.access_token){
+      throw new Error("Please log in again.");
+    }
+
+    const r = await fetch("/api/payments/initialize",{
+      method:"POST",
+      headers:{
+        "Content-Type":"application/json",
+        "Authorization":`Bearer ${session.access_token}`
+      },
+      body:JSON.stringify({programId,kind})
+    });
+
+    const d = await r.json();
+
+    if(!r.ok){
+      throw new Error(d.error || d.message || "Payment could not start.");
+    }
+
+    if(!d.authorization_url){
+      throw new Error("Paystack did not return a checkout link.");
+    }
+
+    window.location.href = d.authorization_url;
+
+  } catch(error:any) {
+    setMsg(error.message || "Payment could not start.");
+    setBusy(false);
+  }
+}
+
  async function publish(e:React.FormEvent){e.preventDefault();setBusy(true);const {error}=await supabase.from("results").insert({student_id:target,course_title:course,score:Number(score),grade,remark});setBusy(false);setMsg(error?.message||"Result published successfully.")}
  if(!user)return <main className="wrap"><section className="hero"><h1>Welcome to Perpetual Computer Institute</h1><p>Register, access your details, make payments and view examination results online.</p></section><section className="card" style={{maxWidth:520,margin:"auto"}}><h2>{mode==="login"?"Student / Admin Login":"Create Student Account"}</h2><form onSubmit={submit}>{mode==="register"&&<><label>Full name</label><input required value={name} onChange={e=>setName(e.target.value)}/><label>Phone number</label><input value={phone} onChange={e=>setPhone(e.target.value)}/></>}<label>Email</label><input type="email" required value={email} onChange={e=>setEmail(e.target.value)}/><label>Password (minimum 8 characters)</label><input type="password" minLength={8} required value={password} onChange={e=>setPassword(e.target.value)}/><div className="actions"><button disabled={busy}>{busy?"Please wait…":mode==="login"?"Log in":"Register"}</button><button type="button" className="secondary" onClick={()=>setMode(mode==="login"?"register":"login")}>{mode==="login"?"Create account":"Back to login"}</button></div></form>{msg&&<div className="notice">{msg}</div>}</section></main>;
  if(!profile)return <main className="wrap"><section className="card"><h2>{msg || "Loading account…"}</h2><button onClick={()=>supabase.auth.signOut()}>Sign out</button></section></main>;
