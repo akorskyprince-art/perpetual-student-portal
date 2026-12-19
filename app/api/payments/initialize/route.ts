@@ -50,10 +50,9 @@ export async function POST(req: NextRequest) {
 
     const { data: program, error: programError } = await db
       .from("programs")
-      .select("id, tuition_fee, certificate_fee, active")
-      .eq("id", programId)
-      .eq("active", true)
-      .single();
+      .select("id, tuition_fee, certificate_fee")
+.eq("id", programId)
+.single();
 
     if (programError || !program) {
       return NextResponse.json(
